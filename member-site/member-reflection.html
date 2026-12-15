@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ejcajjtptbrcwmgzqhjz.supabase.co; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>電話相談の振り返り | リリー</title>
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="member-reflection.css">
+  <meta name="robots" content="noindex,nofollow">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js" integrity="sha384-sddcMIX7Ar6auuLM3TihDPYO6uOeMYsjtmZKfi8V83eeqdFWdnpAtk90odEwbXjh" crossorigin="anonymous" defer></script>
+  <script src="auth-resilience.js?v=20261015" defer></script>
+  <script src="member-reflection.js" defer></script>
+</head>
+<body class="lily-reflection">
+  <header class="reflection-header"><div class="reflection-header-inner">
+    <a class="reflection-back" href="monthly_report.html" aria-label="月次レポートへ戻る">‹</a>
+    <span>リリー　／　振り返り</span>
+  </div></header>
+  <main class="reflection-main">
+    <h1>電話相談の振り返り</h1>
+    <p class="reflection-lead">お電話で気づいたことを、あとから振り返れます。<br>書けるところから、自分のペースで大丈夫です。</p>
+    <p id="reflection-status" class="reflection-status" role="status" tabindex="-1">読み込み中です。</p>
+    <a href="index.html?next=phone" class="reflection-login" id="reflection-login" hidden>ログインして回答する</a>
+    <button id="reflection-retry" class="reflection-secondary" type="button" hidden>もう一度読み込む</button>
+    <div id="reflection-content"></div>
+  </main>
+</body>
+</html>
