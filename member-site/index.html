@@ -201,7 +201,11 @@
       document.getElementById('error-msg').style.display = 'none';
 
       try {
-        window.location.href = await MemberAuth.login(sb, buildEmail(memberId), password);
+        const destination = await MemberAuth.login(sb, buildEmail(memberId), password);
+        // Only completed members can return to this one fixed local page. Never follow an arbitrary URL.
+        const fromPhone = new URLSearchParams(location.search).get('next') === 'phone';
+        if (fromPhone && destination === 'dashboard.html') window.location.replace('member-reflection.html');
+        else window.location.href = destination;
       } catch (error) {
         showError(MemberAuth.message(error));
         if (MemberAuth.kind(error) !== 'credentials') {
