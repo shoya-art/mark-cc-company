@@ -168,7 +168,7 @@
       for (const item of list) {
         const card = el('article',null,'reflection-card');
         card.append(el('h3',item.title));
-        card.append(textLine('面談日時：' + time(item.meeting_at) + '（日本時間）'));
+        card.append(textLine('面談日時：' + time(item.meeting_at)));
         const action = button(item.status === 'pending' ? '回答する' : '回答を追記する',
           item.status === 'pending' ? 'reflection-primary' : 'reflection-secondary');
         action.addEventListener('click',() => openForm(card,item,action));
