@@ -22,52 +22,22 @@
   function button(label, className = 'reflection-secondary') {
     const b = el('button',label,className); b.type = 'button'; return b;
   }
-  function section(label, id) {
-    const s = el(label ? 'section' : 'div',null,'reflection-section');
-    if (id) s.id = id;
-    if (label) s.append(el('h2',label));
-    content.append(s); return s;
-  }
   function textLine(label, className = 'reflection-meta') { return el('p',label,className); }
   function time(iso) { return dateTime.format(new Date(iso)); }
   function message(value, focus = false) { status.textContent = value; if (focus) status.focus(); }
   function problem(code) { return Object.assign(new Error('Reflection request failed'), {code}); }
 
-  // Number the complete form before skipping blank answers in each saved entry.
+  // The optional reason belongs to Q5 and does not take a number.
   function numberedQuestions(questions) {
     let number = 0;
     return questions.map(q => q.id === 'talk_satisfaction_reason'
       ? q : {...q, label:'Q' + (++number) + '. ' + q.label});
   }
 
-  function answerText(question, value) {
-    if (value == null) return '未回答';
-    const selected = v => question.choices?.find(c => c.value === v)?.label ?? String(v);
-    if (question.type === 'multiple') return value.map(selected).join('、');
-    if (question.type === 'single') return selected(value);
-    return String(value) + (question.type === 'score' ? ' 点' : '');
-  }
-
-  function renderHistory(card, record) {
-    const questions = numberedQuestions(record.questions);
-    for (const entry of record.submissions) {
-      const history = el('details',null,'reflection-history');
-      history.id = 'entry-' + entry.id;
-      const list = el('dl');
-      for (const q of questions) {
-        if (!Object.hasOwn(entry.answers,q.id)) continue;
-        list.append(el('dt',q.label),el('dd',answerText(q,entry.answers[q.id])));
-      }
-      history.append(el('summary','回答日時：' + time(entry.submitted_at)),list);
-      card.append(history);
-    }
-  }
-
   function openForm(card, record, opener) {
     if (card.querySelector('form')) return;
     opener.hidden = true;
     const form = el('form',null,'reflection-form');
-    if (record.submissions.length) form.append(textLine('前の回答はそのまま残ります。今回は新しい記録として保存します。'));
     const fields = [];
     for (const [index,q] of numberedQuestions(record.questions).entries()) {
       const field = el('fieldset');
@@ -112,10 +82,11 @@
       form.append(field);
     }
     const actions = el('div',null,'reflection-form-actions');
-    const send = button('回答を保存する','reflection-primary'); send.type = 'submit';
+    const send = button('回答を送信する','reflection-primary'); send.type = 'submit';
     const close = button('閉じる');
     const notice = textLine('','reflection-form-status'); notice.setAttribute('role','status');
-    actions.append(send,close); form.append(actions,notice);
+    actions.append(send,close);
+    form.append(textLine('送信後は回答の確認・追記はできません。'),actions,notice);
     close.addEventListener('click',() => { form.remove(); opener.hidden = false; opener.focus(); });
     const formGeneration = generation;
     let pendingRequest;
@@ -144,12 +115,17 @@
       send.disabled = close.disabled = true;
       notice.textContent = '保存中です。';
       try {
-        const result = await rpc('lily_submit_reflection',{p_reflection_id:record.id,p_request_id:pendingRequest.id,p_answers:answers});
+        await rpc('lily_submit_reflection',{p_reflection_id:record.id,p_request_id:pendingRequest.id,p_answers:answers});
         if (generation !== formGeneration) return;
-        await load('回答を保存しました。下の「回答の履歴」から見返せます。',result.id);
+        card.remove();
+        if (!content.querySelector('article')) content.replaceChildren();
+        message('ご回答ありがとうございます。',true);
       } catch (error) {
         if (generation !== formGeneration) return;
         if (error.code === 'signed-out') { signedOut(); return; }
+        if (error.code === 'P0410') {
+          await load('このフォームはすでに送信されています。'); return;
+        }
         notice.textContent = error.code === '22023' ? '回答の内容を確認してください。'
           : '保存を確認できませんでした。入力を残したまま、もう一度お試しください。';
         send.disabled = close.disabled = false;
@@ -161,29 +137,27 @@
   }
 
   function renderForms(records) {
-    const pending = records.filter(item => item.status === 'pending');
-    const answered = records.filter(item => item.status === 'answered');
-    for (const [label, list, blank] of [
-      [null,pending,'いま届いている質問はありません。'],
-      ['回答の履歴',answered,'まだ回答はありません。'],
-    ]) {
-      const s = section(label);
-      if (!list.length) s.append(textLine(blank,'reflection-empty'));
-      for (const item of list) {
-        const card = el('article',null,'reflection-card');
-        card.append(el(label ? 'h3' : 'h2',item.title));
-        card.append(textLine('面談日時：' + time(item.meeting_at)));
-        const action = button(item.status === 'pending' ? '回答する' : '回答を追記する',
-          item.status === 'pending' ? 'reflection-primary' : 'reflection-secondary');
-        action.addEventListener('click',() => openForm(card,item,action));
-        card.append(action); renderHistory(card,item); s.append(card);
-      }
+    // Older API responses may still include completed forms. Never render those.
+    const pending = records.filter(item => item.kind === 'phone' &&
+      item.status === 'pending' && !item.submissions?.length);
+    if (!pending.length) {
+      content.append(textLine('いま届いている質問はありません。','reflection-empty'));
+      return;
+    }
+    content.append(textLine('書けるところから、自分のペースで大丈夫です。','reflection-lead'));
+    for (const item of pending) {
+      const card = el('article',null,'reflection-card');
+      card.append(el('h2',item.title),textLine('面談日時：' + time(item.meeting_at)));
+      const action = button('回答する','reflection-primary');
+      action.addEventListener('click',() => openForm(card,item,action));
+      card.append(action);
+      content.append(card);
     }
   }
 
   function signedOut() {
     generation++; activeUser = null; content.replaceChildren();
-    message('会員サイトのIDでログインすると、ご自身の質問と回答を確認できます。');
+    message('会員サイトのIDでログインすると、届いた質問に回答できます。');
     login.hidden = false; retry.hidden = true;
   }
 
@@ -193,11 +167,11 @@
     return data;
   }
 
-  async function load(saved = '',savedId) {
+  async function load(info = '') {
     const revision = ++generation;
     login.hidden = retry.hidden = true;
     content.replaceChildren();
-    message(saved || '読み込み中です。');
+    message('読み込み中です。');
     try {
       const user = await client.auth.getUser();
       if (revision !== generation) return;
@@ -206,16 +180,13 @@
       activeUser = user.data.user.id;
       const data = await rpc('lily_my_support');
       if (revision !== generation) return;
-      renderForms(data.reflections.filter(item => item.kind === 'phone'));
-      message(saved,!!saved);
-      const latest = savedId && document.getElementById('entry-'+savedId);
-      if (latest) latest.open = true;
+      renderForms(data.reflections);
+      message(info,!!info);
     } catch(error) {
       if (revision !== generation) return;
       content.replaceChildren();
       if (error.code === 'signed-out') { signedOut(); return; }
-      message(saved ? '回答は保存されました。履歴はもう一度読み込んでご確認ください。'
-        : '振り返りを読み込めませんでした。時間をおいてお試しください。');
+      message('振り返りを読み込めませんでした。時間をおいてお試しください。');
       retry.hidden = false;
     }
   }
