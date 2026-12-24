@@ -23,14 +23,22 @@
     const b = el('button',label,className); b.type = 'button'; return b;
   }
   function section(label, id) {
-    const s = el('section',null,'reflection-section');
+    const s = el(label ? 'section' : 'div',null,'reflection-section');
     if (id) s.id = id;
-    s.append(el('h2',label)); content.append(s); return s;
+    if (label) s.append(el('h2',label));
+    content.append(s); return s;
   }
   function textLine(label, className = 'reflection-meta') { return el('p',label,className); }
   function time(iso) { return dateTime.format(new Date(iso)); }
   function message(value, focus = false) { status.textContent = value; if (focus) status.focus(); }
   function problem(code) { return Object.assign(new Error('Reflection request failed'), {code}); }
+
+  // Number the complete form before skipping blank answers in each saved entry.
+  function numberedQuestions(questions) {
+    let number = 0;
+    return questions.map(q => q.id === 'talk_satisfaction_reason'
+      ? q : {...q, label:'Q' + (++number) + '. ' + q.label});
+  }
 
   function answerText(question, value) {
     if (value == null) return '未回答';
@@ -41,11 +49,12 @@
   }
 
   function renderHistory(card, record) {
+    const questions = numberedQuestions(record.questions);
     for (const entry of record.submissions) {
       const history = el('details',null,'reflection-history');
       history.id = 'entry-' + entry.id;
       const list = el('dl');
-      for (const q of record.questions) {
+      for (const q of questions) {
         if (!Object.hasOwn(entry.answers,q.id)) continue;
         list.append(el('dt',q.label),el('dd',answerText(q,entry.answers[q.id])));
       }
@@ -60,12 +69,7 @@
     const form = el('form',null,'reflection-form');
     if (record.submissions.length) form.append(textLine('前の回答はそのまま残ります。今回は新しい記録として保存します。'));
     const fields = [];
-    let lastGroup = '';
-    for (const [index,q] of record.questions.entries()) {
-      if (q.group && q.group !== lastGroup) {
-        form.append(el('h4',q.group));
-        lastGroup = q.group;
-      }
+    for (const [index,q] of numberedQuestions(record.questions).entries()) {
       const field = el('fieldset');
       if (record.kind === 'phone' && record.fixed_version === 2 && q.id === 'talk_satisfaction_reason') {
         field.classList.add('reflection-satisfaction-reason');
@@ -160,14 +164,14 @@
     const pending = records.filter(item => item.status === 'pending');
     const answered = records.filter(item => item.status === 'answered');
     for (const [label, list, blank] of [
-      ['未回答の振り返り',pending,'いま届いている質問はありません。'],
+      [null,pending,'いま届いている質問はありません。'],
       ['回答の履歴',answered,'まだ回答はありません。'],
     ]) {
       const s = section(label);
       if (!list.length) s.append(textLine(blank,'reflection-empty'));
       for (const item of list) {
         const card = el('article',null,'reflection-card');
-        card.append(el('h3',item.title));
+        card.append(el(label ? 'h3' : 'h2',item.title));
         card.append(textLine('面談日時：' + time(item.meeting_at)));
         const action = button(item.status === 'pending' ? '回答する' : '回答を追記する',
           item.status === 'pending' ? 'reflection-primary' : 'reflection-secondary');
