@@ -24,7 +24,24 @@
   }
   function textLine(label, className = 'reflection-meta') { return el('p',label,className); }
   function time(iso) { return dateTime.format(new Date(iso)); }
-  function message(value, focus = false) { status.textContent = value; if (focus) status.focus(); }
+  function message(value, focus = false) {
+    status.classList.remove('reflection-thanks');
+    status.textContent = value;
+    if (focus) status.focus();
+  }
+  function thankMember(name) {
+    const recipient = name ? name.replace(/(?:さん)+$/u,'') + 'さんと' : '';
+    const encouragement = el('span');
+    encouragement.append(el('span','これからも一緒に'),el('span','頑張っていきましょう！'));
+    status.classList.add('reflection-thanks');
+    status.replaceChildren(
+      el('strong','ご回答ありがとうございます！'),
+      el('span',recipient + '一緒に頑張っていけるのを'),
+      el('span','楽しみにしています。'),
+      encouragement
+    );
+    status.focus();
+  }
   function problem(code) { return Object.assign(new Error('Reflection request failed'), {code}); }
 
   // The optional reason belongs to Q5 and does not take a number.
@@ -34,7 +51,7 @@
       ? q : {...q, label:'Q' + (++number) + '. ' + q.label});
   }
 
-  function openForm(card, record, opener) {
+  function openForm(card, record, opener, recipient) {
     if (card.querySelector('form')) return;
     opener.hidden = true;
     const form = el('form',null,'reflection-form');
@@ -119,7 +136,7 @@
         if (generation !== formGeneration) return;
         card.remove();
         if (!content.querySelector('article')) content.replaceChildren();
-        message('ご回答ありがとうございます。',true);
+        thankMember(recipient.name);
       } catch (error) {
         if (generation !== formGeneration) return;
         if (error.code === 'signed-out') { signedOut(); return; }
@@ -144,12 +161,20 @@
       content.append(textLine('いま届いている質問はありません。','reflection-empty'));
       return;
     }
+    // Keep the optional display name local to this set of forms. Never delay saving for it.
+    const recipient = {name:''};
+    if (MemberAuth.profileFor) {
+      MemberAuth.profileFor(client,activeUser,'name').then(profile => {
+        const name = typeof profile?.name === 'string' ? profile.name.trim() : '';
+        if (name && !name.includes('@')) recipient.name = name;
+      }).catch(() => { /* The same confirmation works without a name. */ });
+    }
     content.append(textLine('書けるところから、自分のペースで大丈夫です。','reflection-lead'));
     for (const item of pending) {
       const card = el('article',null,'reflection-card');
       card.append(el('h2',item.title),textLine('面談日時：' + time(item.meeting_at)));
       const action = button('回答する','reflection-primary');
-      action.addEventListener('click',() => openForm(card,item,action));
+      action.addEventListener('click',() => openForm(card,item,action,recipient));
       card.append(action);
       content.append(card);
     }
@@ -195,11 +220,11 @@
     if (event === 'INITIAL_SESSION') return;
     if (!session?.user) { signedOut(); return; }
     if (activeUser !== session.user.id) {
-      generation++; content.replaceChildren(); activeUser = session.user.id;
+      generation++; content.replaceChildren(); message(''); activeUser = session.user.id;
       setTimeout(() => void load(),0);
     }
   });
-  window.addEventListener('pagehide',() => { generation++; content.replaceChildren(); });
+  window.addEventListener('pagehide',() => { generation++; content.replaceChildren(); message(''); });
   window.addEventListener('pageshow',event => { if (event.persisted) void load(); });
   void load();
 })();
