@@ -448,7 +448,7 @@
     <div class="progress-section">
       <div class="progress-label">
         <span>受講の進捗</span>
-        <span><strong id="progress-num">0</strong> / 42</span>
+        <span><strong id="progress-num">0</strong> / <span id="progress-total">…</span></span>
       </div>
       <div class="progress-bar-bg">
         <div class="progress-bar-fill" id="progress-bar" style="width:0%"></div>
@@ -482,7 +482,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <script src="auth-resilience.js?v=20261015"></script>
-  <script src="lectures-data.js"></script>
+  <script src="lectures-data.js?v=091d94e21c"></script>
   <script>
     const { createClient } = window.MemberAuth;
     const sb = createClient(
@@ -585,8 +585,45 @@
       document.getElementById('modal').classList.remove('open');
     }
 
+    // 1-1 は一覧と同じ画面に開く。メモと完了を別々に保存する。
+    let overviewLoading = false;
+    async function showOverview(lecture) {
+      if (overviewLoading || !currentUser || document.getElementById('lily-overview')) return;
+      overviewLoading = true;
+      const opener = document.querySelector('.lecture-card[onclick*="1-1"]');
+      opener?.setAttribute('aria-busy', 'true');
+      try {
+        if (!window.openLilyOverview) {
+          await new Promise((resolve, reject) => {
+            const bundle = document.createElement('script');
+            bundle.src = './lily-overview-091d94e21c.js';
+            bundle.onload = resolve;
+            bundle.onerror = () => { bundle.remove(); reject(new Error('1-1')); };
+            document.head.appendChild(bundle);
+          });
+        }
+        window.openLilyOverview({
+          memos: (window._qmemos || []).filter(m => m.lecture_id === lecture.id),
+          async save(question) {
+            const { error } = await sb.from('question_memos').insert({
+              user_id: currentUser.id, lecture_id: lecture.id, question
+            });
+            if (error) throw error;
+            (window._qmemos ||= []).push({ lecture_id: lecture.id, question, created_at: new Date().toISOString() });
+          },
+          complete: () => markViewed(lecture.id)
+        });
+      } catch {
+        alert('マインドマップを開けませんでした。通信状況を確認して、もう一度お試しください。');
+      } finally {
+        opener?.removeAttribute('aria-busy');
+        overviewLoading = false;
+      }
+    }
+
     function openModal(lecture, isUnlocked) {
       if (!isUnlocked) return;
+      if (lecture.id === '1-1') return showOverview(lecture);
       currentLecture = lecture;
 
       const badgeEl = document.getElementById('modal-badge');
@@ -655,7 +692,7 @@
       if (error) {
         console.error('lecture_views (markViewed)', error);
         alert('視聴完了の保存に失敗しました。ネットワーク・ログイン状態を確認してください。\n' + (error.message || ''));
-        return;
+        return false;
       }
       closeModal();
       const [unlocked, answers] = await Promise.all([getUnlockedCount(), loadWorkAnswers()]);
@@ -663,7 +700,8 @@
       const { data: views } = await sb.from('lecture_views').select('lecture_id').eq('user_id', currentUser.id);
       const viewedSet = new Set((views || []).map(v => v.lecture_id));
       await checkChapterClear(lectureId, viewedSet, answers);
-      renderLectures(unlocked, answers);
+      await renderLectures(unlocked, answers);
+      return true;
     }
 
     // ── Work helpers ──────────────────────────────────────────
@@ -941,6 +979,7 @@
         }
       });
 
+      document.getElementById('progress-total').textContent = LECTURES.length;
       document.getElementById('progress-num').textContent = Math.min(unlockedCount, LECTURES.length);
       document.getElementById('progress-bar').style.width = (Math.min(unlockedCount, LECTURES.length) / LECTURES.length * 100) + '%';
       document.getElementById('header-sub').textContent = unlockedCount >= LECTURES.length
@@ -969,7 +1008,7 @@
             work: { num: 'num-work', badge: 'badge-work', label: '✏', badgeText: 'ワーク' },
             info: { num: 'num-info', badge: 'badge-info', label: 'ℹ', badgeText: '説明' }
           };
-          const tc = typeColors[l.type] || typeColors.info;
+          const tc = l.id === '1-1' ? { ...typeColors.video, label: '◎', badgeText: 'マインドマップ' } : typeColors[l.type] || typeColors.info;
 
           const numClass = !isUnlocked ? 'num-locked' : isCompleted ? 'num-done' : tc.num;
           const numContent = !isUnlocked ? '🔒' : isCompleted ? '✓' : tc.label;

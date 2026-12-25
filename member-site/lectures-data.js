@@ -4,7 +4,7 @@
 
 const LECTURES = [
   // 第1章：復縁の全体像とは
-  { id: "1-1", chapter: "第1章", chapter_title: "復縁の全体像とは", title: "復縁の全体像とは？", type: "video", url: "https://viewer.edrawsoft.com/public/s/467c3588012025", order: 3 },
+  { id: "1-1", chapter: "第1章", chapter_title: "復縁の全体像とは", title: "復縁の全体像とは？", type: "video", format: "mindmap", url: null, order: 3 },
   { id: "1-2", chapter: "第1章", chapter_title: "復縁の全体像とは", title: "復縁の全体像の理解", type: "video", url: "https://youtu.be/keMOYv7nN8w", order: 4 },
 
   // 第2章：復縁に自己肯定感が必要な理由
